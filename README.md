@@ -7,7 +7,7 @@ because a public repository cannot read a private preset.
 | File | Extended as | Sets |
 |---|---|---|
 | [`default.json`](default.json) | `local>pitolabs/renovate-config` | Renovate's `config:best-practices`, plus the rules below |
-| [`automerge.json`](automerge.json) | `local>pitolabs/renovate-config:automerge` | part of the standard: every update but majors and re-pushed actions or release assets (minor, patch, pin, Docker digest, 0.x included) in one PR, `automerged updates`, and the weekly lockfile refresh, merge on green CI |
+| [`automerge.json`](automerge.json) | `local>pitolabs/renovate-config:automerge` | part of the standard: every update but majors and re-pushed actions or release assets (minor, patch, pin, Docker digest, 0.x included) in one PR, `automerged updates`, and the Monday lockfile refresh, merge on green CI |
 
 ## What the default sets, and why
 
@@ -15,20 +15,22 @@ because a public repository cannot read a private preset.
   pinned, abandoned packages flagged, npm releases held three days, lockfiles refreshed weekly.
 - **PyPI releases wait three days too**, like npm: time for a malicious or broken release to be found and pulled
   before Renovate proposes it.
-  Everything else waits 12 hours, except the weekly lockfile refresh: Renovate has no release dates for what a refresh
+  Everything else waits 12 hours, except the lockfile refresh: Renovate has no release dates for what a refresh
   pulls in, so any age gate kept it pending for ever (`renovate/stability-days`,
-  [renovate#45236](https://github.com/renovatebot/renovate/issues/45236)); CI and osv-scanner are its guard. Digest
+  [renovate#45236](https://github.com/renovatebot/renovate/issues/45236)). Its guards are CI, osv-scanner and the
+  package manager's own age gate, which the language standard sets (javascript-repo-standard: Bun's
+  `minimumReleaseAge`, three days, transitive versions included). Digest
   updates have the same missing date at the branch stage, so they get `minimumReleaseAgeBehaviour:
   timestamp-optional`; their age is still checked against the tag's push time when Renovate looks them up.
 - **Automerge is part of the standard**, through `:automerge`: minor, patch, pin, digest-pin and Docker digest
-  updates, 0.x dependencies like any other, and the weekly lockfile refresh, merge once CI is green, so updates do
+  updates, 0.x dependencies like any other, and the lockfile refresh, merge once CI is green, so updates do
   not pile up. It needs CI that runs the repository's tests on pull requests (the base-repo-standard audit checks
   both); those tests are the only gate before a merge. Majors, and re-pushed actions or release assets (below), wait
   for a human. The updates that merge themselves go in one PR per repository, `automerged updates`: each PR costs a
   CI run, and another each time it is brought up to date with `main`. A group automerges only when every update in it
   does and its CI is green, so one update that breaks the build holds the whole group until someone fixes or excludes
   it; a repository's own `groupName` rules (later in its `renovate.json`) win.
-- **Monday to Wednesday only (UTC)**: `schedule` and `lockFileMaintenance.schedule` are `* * * * 1-3`, and
+- **Monday to Wednesday only (UTC)**: `schedule` is `* * * * 1-3`, and
   `updateNotScheduled: false` makes Renovate leave open PRs alone on the other days: no update with `main`, and no
   merge either (Renovate's default keeps bringing them up to date, so every push to `main` re-ran CI on every open
   automerge PR; in November 2026 that was over half the CI minutes of the private repositories, which pay for
@@ -37,6 +39,12 @@ because a public repository cannot read a private preset.
   brought up to date and pass CI again; and the Mend-hosted app runs only every 5 to 13 hours in practice. With two
   days (until November 2026), PRs opened or rebased on Tuesday evening went green within minutes and then waited until
   the next Monday. Outside the window, only a PR's own rebase checkbox makes Renovate update and merge that PR.
+- **The lockfile refresh only on Mondays (UTC)**: `lockFileMaintenance.schedule` is `* * * * 1`. A refresh merges
+  itself, and the next run inside its schedule opens a new one as soon as anything in the tree has a newer release,
+  which in a JavaScript repository is always. With the refresh on Monday to Wednesday (until December 2026), one
+  private repository merged five refreshes in under a day and spent over a third of its CI minutes on them. Monday alone
+  leaves room for the two runs a PR needs, so one or two refreshes a week; a refresh opened late on Monday waits until
+  the next Monday, unless its rebase checkbox is ticked.
 - **Majors** are labelled `major-update` and wait for a human.
 - **Digest updates** (same tag, new content) of **Docker images** merge with the rest: official images are rebuilt
   under the same tag for base-image patches all the time. Of anything else (actions, release assets) they mean the

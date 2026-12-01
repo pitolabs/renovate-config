@@ -16,7 +16,7 @@
       "groupName": "automerged updates"
     },
     {
-      "description": "Weekly lockfile refresh merges on green CI",
+      "description": "Lockfile refresh (Mondays, default.json) merges on green CI",
       "matchUpdateTypes": ["lockFileMaintenance"],
       "automerge": true
     },
