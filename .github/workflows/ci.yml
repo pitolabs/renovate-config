@@ -23,7 +23,7 @@ jobs:
         with:
           fetch-depth: 0 # gitleaks scans every commit
           persist-credentials: false
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           cache: false # tools are verified against mise.lock on every download; a restored cache is not
       - run: mise run check:secrets
@@ -43,7 +43,7 @@ jobs:
           # A pull request's own commits, not the test merge GitHub makes for it: that one is authored with the
           # opener's GitHub e-mail setting and never reaches main.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           cache: false # privacy-scan.sh runs the gitleaks pinned in mise.toml
       - run: sh scripts/privacy-scan.sh --history
