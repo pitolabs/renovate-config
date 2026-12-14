@@ -7,8 +7,8 @@ because a public repository cannot read a private preset.
 | File | Extended as | Sets |
 |---|---|---|
 | [`default.json`](default.json) | `local>pitolabs/renovate-config` | Renovate's `config:best-practices`, plus the rules below |
-| [`automerge.json`](automerge.json) | `local>pitolabs/renovate-config:automerge` | part of the standard: every update but majors and re-pushed actions or release assets (minor, patch, pin, Docker digest, 0.x included) in one PR, `automerged updates`, and the Monday lockfile refresh, merge on green CI |
-| [`security-only.json`](security-only.json) | `local>pitolabs/renovate-config:security-only`, last | the Mend-hosted app opens vulnerability fixes only: no routine update, no lockfile refresh (`lockFileMaintenance.enabled: false`: the `matchPackageNames: ["*"]` rule never matches the refresh, which has no package name). Being rolled out from `agent-config` (2026-12) |
+| [`automerge.json`](automerge.json) | `local>pitolabs/renovate-config:automerge` | part of the standard: which updates go in without a person (minor, patch, pin, Docker digest, 0.x included); majors and re-pushed actions or release assets wait for one |
+| [`security-only.json`](security-only.json) | `local>pitolabs/renovate-config:security-only`, last | part of the standard: the Mend-hosted app opens vulnerability fixes only; no routine update, no lockfile refresh |
 
 ## What the default sets, and why
 
@@ -23,43 +23,41 @@ because a public repository cannot read a private preset.
   `minimumReleaseAge`, three days, transitive versions included). Digest
   updates have the same missing date at the branch stage, so they get `minimumReleaseAgeBehaviour:
   timestamp-optional`; their age is still checked against the tag's push time when Renovate looks them up.
+- **The hosted app opens vulnerability fixes only** (`:security-only`, last in every repository's `extends`): every
+  package is disabled (`matchPackageNames: ["*"]`) and so is the lockfile refresh (`lockFileMaintenance.enabled:
+  false`, needed on its own: the refresh has no package name, so the `*` rule never matches it, and Renovate's pruning
+  never closes an open `renovate/lock-file-maintenance` PR). The rules Renovate appends for each vulnerability alert
+  carry `vulnerabilityAlerts`, `enabled: true` included, and turn the affected package back on. Routine updates and
+  lockfile refreshes are applied on request by an agent with builder-skills' `update-dependencies` skill: it runs
+  Renovate locally (`--platform=local`, lookup only) under these presets minus `:security-only`, applies the result
+  one group per commit, tests it and pushes, so CI runs once on the default branch. Why: every Renovate PR cost a CI
+  run, and another each time it was brought up to date with `main`; in November 2026 that was over half the Actions
+  minutes of the private repositories, past the plan's included amount, even after Renovate was held to Monday to
+  Wednesday and the lockfile refresh to Mondays.
 - **Automerge is part of the standard**, through `:automerge`: minor, patch, pin, digest-pin and Docker digest
-  updates, 0.x dependencies like any other, and the lockfile refresh, merge once CI is green, so updates do
-  not pile up. It needs CI that runs the repository's tests on pull requests (the base-repo-standard audit checks
-  both); those tests are the only gate before a merge. Majors, and re-pushed actions or release assets (below), wait
-  for a human. The updates that merge themselves go in one PR per repository, `automerged updates`: each PR costs a
-  CI run, and another each time it is brought up to date with `main`. A group automerges only when every update in it
-  does and its CI is green, so one update that breaks the build holds the whole group until someone fixes or excludes
-  it; a repository's own `groupName` rules (later in its `renovate.json`) win.
-- **Monday to Wednesday only (UTC)**: `schedule` is `* * * * 1-3`, and
-  `updateNotScheduled: false` makes Renovate leave open PRs alone on the other days: no update with `main`, and no
-  merge either (Renovate's default keeps bringing them up to date, so every push to `main` re-ran CI on every open
-  automerge PR; in November 2026 that was over half the CI minutes of the private repositories, which pay for
-  Actions). Three days, because a PR needs two runs inside the window (one opens it or brings it up to date with
-  `main`, a later one merges it once CI is green); Renovate merges one PR per run, after which the next one must be
-  brought up to date and pass CI again; and the Mend-hosted app runs only every 5 to 13 hours in practice. With two
-  days (until November 2026), PRs opened or rebased on Tuesday evening went green within minutes and then waited until
-  the next Monday. Outside the window, only a PR's own rebase checkbox makes Renovate update and merge that PR.
-- **The lockfile refresh only on Mondays (UTC)**: `lockFileMaintenance.schedule` is `* * * * 1`. A refresh merges
-  itself, and the next run inside its schedule opens a new one as soon as anything in the tree has a newer release,
-  which in a JavaScript repository is always. With the refresh on Monday to Wednesday (until December 2026), one
-  private repository merged five refreshes in under a day and spent over a third of its CI minutes on them. Monday alone
-  leaves room for the two runs a PR needs, so one or two refreshes a week; a refresh opened late on Monday waits until
-  the next Monday, unless its rebase checkbox is ticked.
+  updates, 0.x dependencies like any other, go in without a person: a vulnerability fix merges once CI is green (so
+  CI must run the repository's tests on pull requests; the base-repo-standard audit checks both), and
+  `update-dependencies` applies the same set without asking. Majors, and re-pushed actions or release assets (below),
+  wait for a human. A repository's own `groupName` rules (later in its `renovate.json`) win.
+- **Monday to Wednesday only (UTC), the lockfile refresh only on Mondays**: `schedule` is `* * * * 1-3`,
+  `updateNotScheduled: false` and `lockFileMaintenance.schedule` is `* * * * 1`. These matter only in a repository
+  without `:security-only` (repositories outside pitolabs extend this preset too, so they stay): there Renovate leaves
+  open PRs alone outside the window (no update with `main`, no merge) instead of re-running CI on every open automerge
+  PR after each push to `main`, and opens one or two lockfile refreshes a week instead of a new one after each merge.
+  A PR needs two runs inside the window (one opens or updates it, one merges it once CI is green), so the window is
+  three days. Vulnerability fixes ignore it. In a repository with `:security-only` nothing is scheduled.
 - **Majors** are labelled `major-update` and wait for a human.
 - **Digest updates** (same tag, new content) of **Docker images** merge with the rest: official images are rebuilt
   under the same tag for base-image patches all the time. Of anything else (actions, release assets) they mean the
   upstream re-pushed a tag, as attackers did with `trivy-action`'s tags in March 2026: labelled `upstream-repush`,
   they never automerge.
-- **Vulnerability alerts** (from Dependabot alerts, which must be on in the repository) open a PR labelled `security`
-  at once, outside the schedule and hourly limit.
+- **Vulnerability alerts** (from Dependabot alerts, which must be on in the repository, and from OSV) open a PR
+  labelled `security` at once, outside the hourly limit.
 - `prHourlyLimit: 0` (the default of 2 held PRs back for hours), `platformAutomerge: false` and `ignoreTests: false`:
   Renovate itself merges, only after the checks pass. It merges one PR per branch per run; the Mend-hosted app runs
   every few hours, and only once a day in a repository where no Renovate PR has ever been merged
-  ([Mend's job scheduling](https://docs.renovatebot.com/mend-hosted/job-scheduling/)). A Monday run can still open a PR
-  and a later one merge it inside the window; if a new repository's PRs keep missing the window, merge one green
-  Renovate PR by hand and Mend moves it to the faster schedule. To run Renovate now, tick the checkbox at the bottom of
-  the Dependency Dashboard issue.
+  ([Mend's job scheduling](https://docs.renovatebot.com/mend-hosted/job-scheduling/)). To run Renovate now, tick the
+  checkbox at the bottom of the Dependency Dashboard issue.
 - `mode: full` takes the repository out of Mend's Silent mode (the default when the app is installed for all
   repositories). If no Dependency Dashboard issue appears after two runs, turn it off by hand: developer.mend.io → the
   repository → Settings → Dependencies → Silent mode off, Automated PRs on.
