@@ -1,0 +1,14 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "What the Mend-hosted app may do: open vulnerability fixes, nothing else. Routine updates are applied on request, by an agent running Renovate locally without this preset (builder-skills: update-dependencies). Last in a repository's extends.",
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": { "enabled": true },
+  "lockFileMaintenance": { "enabled": false },
+  "packageRules": [
+    {
+      "description": "No routine update. Vulnerability fixes are rules Renovate appends after these, with enabled true (as in security:only-security-updates, minus its config:recommended). The lockfile refresh carries no package name, so this rule never reaches it: lockFileMaintenance above turns it off",
+      "matchPackageNames": ["*"],
+      "enabled": false
+    }
+  ]
+}

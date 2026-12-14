@@ -8,6 +8,7 @@ because a public repository cannot read a private preset.
 |---|---|---|
 | [`default.json`](default.json) | `local>pitolabs/renovate-config` | Renovate's `config:best-practices`, plus the rules below |
 | [`automerge.json`](automerge.json) | `local>pitolabs/renovate-config:automerge` | part of the standard: every update but majors and re-pushed actions or release assets (minor, patch, pin, Docker digest, 0.x included) in one PR, `automerged updates`, and the Monday lockfile refresh, merge on green CI |
+| [`security-only.json`](security-only.json) | `local>pitolabs/renovate-config:security-only`, last | the Mend-hosted app opens vulnerability fixes only: no routine update, no lockfile refresh (`lockFileMaintenance.enabled: false`: the `matchPackageNames: ["*"]` rule never matches the refresh, which has no package name). Being rolled out from `agent-config` (2026-12) |
 
 ## What the default sets, and why
 
